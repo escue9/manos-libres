@@ -169,7 +169,8 @@ async function empujarTabla(tabla) {
         });
       }
     }
-    await db._sync.marcarSincronizadas(tabla, tanda.map((f) => f.id));
+    await db._sync.marcarSincronizadas(tabla, tanda.map((f) => f.id),
+      new Map(tanda.map((f) => [f.id, f.updated_at])));
   }
 
   return pendientes.length;

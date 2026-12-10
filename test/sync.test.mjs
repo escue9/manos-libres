@@ -291,5 +291,32 @@ t('sin auth_user_id, que lo pone el servidor',
   envios.every((l) => l.cuerpo.every((f) => !('auth_user_id' in f))));
 
 /* ================================================================== */
+console.log('\n── avisa cuando hay algo para subir');
+
+const avisos = [];
+const dejarDeAvisar = db.alEscribir((tabla) => avisos.push(tabla));
+const nuevo = await db.from('cliente').insert({ nombre: 'Aviso', tipo: 'particular' });
+await db.from('cliente').update({ nombre: 'Aviso 2' }).eq('id', nuevo.id);
+await db.setConfig('cualquiera', 'x');
+t('avisa al crear y al cambiar', avisos.join(',') === 'cliente,cliente');
+avisos.length = 0;
+await sync.sincronizar();
+t('sincronizar no se avisa a sí mismo', avisos.length === 0);
+await db.from('cliente').delete().eq('id', nuevo.id);
+t('y avisa al borrar', avisos.join(',') === 'cliente');
+dejarDeAvisar();
+
+/* ================================================================== */
+console.log('\n── lo que cambia mientras viaja queda pendiente');
+
+const viajero = await db.from('cliente').insert({ nombre: 'En viaje', tipo: 'particular' });
+const enviado = new Map([[viajero.id, viajero.updated_at]]);
+await new Promise((listo) => setTimeout(listo, 5));
+await db.from('cliente').update({ nombre: 'Cambiado en el camino' }).eq('id', viajero.id);
+await db._sync.marcarSincronizadas('cliente', [viajero.id], enviado);
+t('el cambio sigue en la cola',
+  (await db._sync.pendientes('cliente')).some((f) => f.id === viajero.id));
+
+/* ================================================================== */
 console.log(`\n${ok} pasaron · ${mal} fallaron`);
 process.exit(mal ? 1 : 0);

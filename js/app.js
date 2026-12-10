@@ -80,7 +80,7 @@ let sincronizando = false;
  * `sync_status` puesto y se va en la próxima vuelta, que es exactamente para lo
  * que sync.js lo guarda.
  */
-async function sincronizarCallado() {
+async function sincronizarCallado({ traer = true } = {}) {
   if (sincronizando) return;
 
   const est = await sesion.estado().catch(() => null);
@@ -88,17 +88,39 @@ async function sincronizarCallado() {
 
   sincronizando = true;
   try {
-    const r = await sync.sincronizar();
+    const r = await sync.sincronizar({ traer });
     // Se re-renderiza solo si algo BAJÓ. Refrescar la vista de abajo de las
     // manos de alguien que está cargando un pedido, para no mostrar nada nuevo,
     // es peor que esperar a la próxima.
-    if (r.bajadas) await state.invalidar();
+    if (r.bajadas) await (auth.rol && !hayAlgoAMedias() ? state.invalidar() : state.cargar());
   } catch (e) {
     console.warn('Sync en segundo plano:', e.message);
   } finally {
     sincronizando = false;
     refrescarPendientes();
   }
+}
+
+/** Un modal abierto o un campo tocado: redibujar la pantalla se lo llevaría. */
+function hayAlgoAMedias() {
+  if (document.getElementById('modal').classList.contains('open')) return true;
+  return [...document.querySelectorAll('.view.active input, .view.active textarea')]
+    .some((el) => el.value !== el.defaultValue);
+}
+
+/**
+ * Subir lo recién cargado, sin que nadie toque nada.
+ *
+ * Espera unos segundos desde la última escritura: una venta son varias filas y
+ * conviene mandarlas juntas. Solo sube, no baja, así la pantalla no se mueve.
+ */
+let subidaEnEspera = null;
+function subirPronto() {
+  clearTimeout(subidaEnEspera);
+  subidaEnEspera = setTimeout(() => {
+    if (sincronizando) return subirPronto();
+    sincronizarCallado({ traer: false });
+  }, 4000);
 }
 
 /**
@@ -408,7 +430,12 @@ async function init() {
 
   // Cuando vuelve la señal se aprovecha sola: nadie va a acordarse de entrar al
   // menú a sincronizar justo en el minuto en que el CIC recupera internet.
-  window.addEventListener('online', sincronizarCallado);
+  window.addEventListener('online', () => sincronizarCallado());
+  db.alEscribir(subirPronto);
+  // Al volver a la app se trae lo que se haya cargado desde otro lado
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sincronizarCallado();
+  });
 
   // Antes del login: si hay una versión nueva esperando, que el aviso esté
   // desde el arranque y no después de que tipeen el PIN.

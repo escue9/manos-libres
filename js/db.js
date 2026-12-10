@@ -266,6 +266,12 @@ const OPS = {
   like: (a, b) => String(a ?? '').toLowerCase().includes(String(b).toLowerCase()),
 };
 
+/** Quién quiere enterarse de que hay algo nuevo para subir. */
+const alEscribir = new Set();
+const avisarEscritura = (tabla) => {
+  if (tabla !== 'config') alEscribir.forEach((fn) => fn(tabla));
+};
+
 class Query {
   constructor(table) {
     this.table = table;
@@ -318,6 +324,7 @@ class Query {
           sync_status: 'local',
         }));
       await writeMany(t, rows);
+      avisarEscritura(t);
       return Array.isArray(this._payload) ? rows : rows[0];
     }
 
@@ -330,6 +337,7 @@ class Query {
 
     if (this._op === 'update') {
       const updated = await patchWhere(t, (r) => this._match(r), this._payload);
+      if (updated.length) avisarEscritura(t);
       return this._single ? updated[0] ?? null : updated;
     }
 
@@ -338,6 +346,7 @@ class Query {
     if (this._op === 'delete') {
       const ids = all.filter((r) => this._match(r)).map((r) => r.id);
       await deleteMany(t, ids);
+      if (ids.length) avisarEscritura(t);
       return ids.length;
     }
 
@@ -373,6 +382,12 @@ export const db = {
     return new Query(table);
   },
 
+  /** Avisa después de cada escritura hecha en este dispositivo (no las que bajan). */
+  alEscribir(fn) {
+    alEscribir.add(fn);
+    return () => alEscribir.delete(fn);
+  },
+
   /**
    * Plomería del sync. La usa `sync.js` y nadie más.
    *
@@ -388,8 +403,13 @@ export const db = {
       return (await readAll(table)).filter((r) => r.sync_status === 'local');
     },
 
-    /** Llegó. Sin tocar updated_at: ver arriba. */
-    async marcarSincronizadas(table, ids) {
+    /**
+     * Llegó. Sin tocar updated_at: ver arriba.
+     *
+     * `vistas` (id → updated_at de lo que se mandó) deja pendiente la fila que
+     * cambió mientras viajaba: si se marcara igual, ese cambio no subiría nunca.
+     */
+    async marcarSincronizadas(table, ids, vistas = null) {
       if (!ids.length) return 0;
       const idb = await open();
       const enSet = new Set(ids);
@@ -399,7 +419,8 @@ export const db = {
         store.openCursor().onsuccess = (e) => {
           const cursor = e.target.result;
           if (!cursor) return;
-          if (enSet.has(cursor.value.id)) {
+          if (enSet.has(cursor.value.id)
+              && (!vistas || vistas.get(cursor.value.id) === cursor.value.updated_at)) {
             cursor.update({ ...cursor.value, sync_status: 'sincronizado' });
           }
           cursor.continue();
