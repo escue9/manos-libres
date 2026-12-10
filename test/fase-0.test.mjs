@@ -146,5 +146,24 @@ t('cada getElementById de app.js tiene su id en el HTML',
   [...leer('js/app.js').matchAll(/getElementById\('([^']+)'\)/g)]
     .every((m) => html.includes(`id="${m[1]}"`)));
 
+console.log('\n── auth.js: sin código en un dispositivo');
+auth.salir();
+t('de fábrica pide el código', await auth.entrarSinPin() === false);
+await auth.ingresar('1234');
+const rolAdmin = auth.rol;
+await auth.noPedirPin();
+auth.salir();
+t('activado, administración entra sola', rolAdmin === 'admin'
+  && await auth.entrarSinPin() === true && auth.rol === 'admin');
+t('no viaja en la copia de seguridad',
+  !(await db.exportAll()).config.some((c) => c.clave === 'sin_pin_sesion'));
+await auth.pedirPinSiempre();
+auth.salir();
+t('apagado, vuelve a pedirlo', await auth.entrarSinPin() === false && !auth.rol);
+auth.rol = 'trabajadora';
+t('una trabajadora no lo puede activar',
+  await auth.noPedirPin().then(() => false, () => true));
+auth.salir();
+
 console.log(`\n${ok} pasaron · ${mal} fallaron\n`);
 process.exit(mal ? 1 : 0);

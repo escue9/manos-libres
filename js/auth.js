@@ -344,6 +344,40 @@ export const auth = {
     return null;
   },
 
+  /* --- sin código en este dispositivo --- */
+
+  /**
+   * Para un navegador que abre la app solo, como el de un asistente: quien llegue
+   * a este dispositivo entra como administración. Solo la administración lo puede
+   * activar, vive en `config` (no se sincroniza ni va en la copia) y se apaga al
+   * cerrar sesión.
+   */
+  async noPedirPin() {
+    if (this.rol !== 'admin') throw new Error('Solo administración puede sacar el código');
+    const { rol, trabajadoraId, nombre } = this;
+    await db.setConfig('sin_pin_sesion', JSON.stringify({ rol, trabajadoraId, nombre }));
+  },
+
+  async pedirPinSiempre() {
+    await db.setConfig('sin_pin_sesion', '');
+  },
+
+  async sinPin() {
+    return Boolean(await db.getConfig('sin_pin_sesion', ''));
+  },
+
+  /** Entra sin código si este dispositivo lo tiene así. Devuelve true si entró. */
+  async entrarSinPin() {
+    try {
+      const s = JSON.parse(await db.getConfig('sin_pin_sesion', '') || 'null');
+      if (s?.rol !== 'admin') return false;
+      // Una cuenta dada de baja o cambiada vuelve a pasar por el ingreso
+      await this._verificarDispositivo(s.rol, s.trabajadoraId);
+      this._setSesion(s);
+      return true;
+    } catch { return false; }
+  },
+
   _setSesion({ rol, trabajadoraId, nombre }) {
     this.rol = rol;
     this.trabajadoraId = trabajadoraId;

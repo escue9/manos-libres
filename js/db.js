@@ -490,7 +490,7 @@ export const db = {
     const out = { _version: DB_VERSION, _exported_at: nowISO() };
     for (const t of TABLES) out[t] = await readAll(t);
 
-    out.config = out.config.filter((c) => !['admin_pin', 'pin_salt'].includes(c.clave));
+    out.config = out.config.filter((c) => !['admin_pin', 'pin_salt', 'sin_pin_sesion'].includes(c.clave));
     out.trabajadora = out.trabajadora.map(({ pin_acceso, ...t }) => t);
 
     return out;
@@ -512,7 +512,8 @@ export const db = {
       throw new Error(`La copia es de una versión más nueva de la app (v${data._version})`);
     }
 
-    const pins = (await readAll('config')).filter((c) => ['admin_pin', 'pin_salt', 'admin_nombre'].includes(c.clave));
+    const pins = (await readAll('config'))
+      .filter((c) => ['admin_pin', 'pin_salt', 'admin_nombre', 'sin_pin_sesion'].includes(c.clave));
 
     for (const t of TABLES) {
       await new Promise((res, rej) => {

@@ -311,17 +311,41 @@ function abrirMenu() {
         <p class="faint" style="margin:0">
           Reemplaza todos los datos actuales por los del archivo. El PIN no se toca.
         </p>` : ''}
+      ${auth.rol === 'admin' ? '<button class="btn btn--block hidden" id="m-sinpin"></button>' : ''}
       <button class="btn btn--block btn--danger" id="m-salir">Cerrar sesión</button>
     </div>
   `, (root) => {
     pintarSync(root.querySelector('#m-sync'));
+    pintarSinPin(root.querySelector('#m-sinpin'));
     root.querySelector('#m-backup')?.addEventListener('click', descargarBackup);
     root.querySelector('#m-archivo')?.addEventListener('change', (e) => restaurarBackup(e.target.files[0]));
     root.querySelector('#m-salir').addEventListener('click', async () => {
       ui.cerrarModal();
+      await auth.pedirPinSiempre();
       auth.salir();
       await arrancarSesion();
     });
+  });
+}
+
+/** El interruptor de "no pedir el código", solo para administración. */
+async function pintarSinPin(btn) {
+  if (!btn) return;
+  const activo = await auth.sinPin();
+  btn.textContent = activo ? 'Volver a pedir el código' : 'No pedir el código en este dispositivo';
+  btn.classList.remove('hidden');
+  btn.addEventListener('click', async () => {
+    ui.cerrarModal();
+    if (activo) {
+      await auth.pedirPinSiempre();
+      return ui.toast('Este dispositivo vuelve a pedir el código');
+    }
+    const ok = await ui.confirmar(
+      'Cualquiera que abra la app en este dispositivo va a entrar como administración, sin código.',
+      'No pedirlo');
+    if (!ok) return;
+    await auth.noPedirPin();
+    ui.toast('Este dispositivo ya no pide el código');
   });
 }
 
@@ -384,7 +408,7 @@ async function restaurarBackup(archivo) {
 
 async function arrancarSesion() {
   delete window.ml;
-  if (!auth.restaurarSesion()) await mostrarLogin();
+  if (!auth.restaurarSesion() && !(await auth.entrarSinPin())) await mostrarLogin();
 
   // Las funciones de carga, a mano en la consola, solo con sesión de admin.
   // No es la barrera: cada función hace su auth.exigir() y cualquiera puede
