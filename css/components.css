@@ -83,9 +83,7 @@
 
 /* Cada tab lleva su color de módulo */
 .nav button[data-tab="produccion"]   { --c: var(--produccion); }
-.nav button[data-tab="pedidos"]      { --c: var(--pedidos); }
-.nav button[data-tab="clientes"]     { --c: var(--clientes); }
-.nav button[data-tab="trabajadoras"] { --c: var(--equipo); }
+.nav button[data-tab="compras"]      { --c: var(--pedidos); }
 .nav button[data-tab="caja"]         { --c: var(--caja); }
 
 /* ---------- Cards ---------- */
@@ -745,3 +743,22 @@ body.venta-activa .venta-barra { bottom: calc(72px + var(--safe-b)); }
 .reparto__fila { gap: var(--sp-2); }
 .reparto__fila .input.grow { flex: 1; min-width: 0; }
 .reparto__resto { width: 86px; flex: none; text-align: right; }
+
+/* ---------- Rama Caja: selector de sección ---------- */
+
+.secciones { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.secciones .chip { justify-content: center; padding-left: 0; padding-right: 0; }
+
+/* ---------- Cocina: cocinar y armar pedidos ---------- */
+
+.cocina__fecha { margin: var(--sp-4) 0 var(--sp-2); font-size: .85rem; }
+.cocina__card { margin-bottom: var(--sp-3); }
+.cocina__total { font-size: 1.4rem; }
+.cocina__linea { margin-top: var(--sp-2); }
+.cocina__boton { margin-top: var(--sp-3); }
+.cocina__vacio { margin-top: var(--sp-5); text-align: center; }
+
+/* ---------- Venta excepcional sin costo ---------- */
+
+.excepcional { margin-bottom: var(--sp-3); }
+.excepcional__fila { margin-top: var(--sp-2); }

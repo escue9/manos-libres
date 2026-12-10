@@ -14,7 +14,7 @@
  * pidiera de ahí en más lo atendía el cache nuevo. Media app de cada versión.
  */
 
-const CACHE_VERSION = 'cocina-cic-v27';
+const CACHE_VERSION = 'cocina-cic-v28';
 
 const SHELL = [
   './',
@@ -39,6 +39,9 @@ const SHELL = [
   './js/modules/canal-web.js',
   './js/modules/trabajadoras.js',
   './js/modules/caja.js',
+  './js/modules/cocina.js',
+  './js/modules/excepcional.js',
+  './js/modules/seccion-caja.js',
   './assets/logo.png',
   './assets/logo-192.png',
   './assets/logo-maskable.png',

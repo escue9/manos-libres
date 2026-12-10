@@ -25,6 +25,7 @@ import { state } from '../state.js';
 import { auth, ROLES } from '../auth.js';
 import { ui, PIE_PAPELES } from '../ui.js';
 import * as calc from '../calc.js';
+import { montarPendientes } from './excepcional.js';
 
 const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const NOMBRE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -693,7 +694,7 @@ export async function render(vista) {
   vista.innerHTML = `
     <div id="equipo-root">
       <div class="between" style="margin-bottom:var(--sp-3)">
-        <h1 style="margin:0">${esAdmin() ? 'Equipo' : 'Lo mío'}</h1>
+        <h1 style="margin:0">${esAdmin() ? 'Pagos' : 'Lo mío'}</h1>
       </div>
 
       <div class="semana-nav">
@@ -701,6 +702,8 @@ export async function render(vista) {
         <span>${ui.fecha(fechas[0])} – ${ui.fecha(fechas[6])}</span>
         <button data-semana="1" aria-label="Semana siguiente">›</button>
       </div>
+
+      <div id="eq-excepcionales"></div>
 
       ${resumen.filas.map((f) => tarjeta(f, fechas)).join('')}
       ${esAdmin() ? bloqueLiquidacion(resumen, liquidaciones) : bloquePropio(resumen)}
@@ -710,6 +713,7 @@ export async function render(vista) {
   `;
 
   const root = vista.querySelector('#equipo-root');
+  await montarPendientes(root.querySelector('#eq-excepcionales'));
 
   root.querySelector('.semana-nav').addEventListener('click', (e) => {
     const b = e.target.closest('[data-semana]');
@@ -789,6 +793,8 @@ function tarjeta(f, fechas) {
       ${verPlata && f.porVentas ? `<div class="faint" style="margin-top:var(--sp-1)">Por ventas cobradas
         <span class="num">${ui.money(f.porVentas)}</span></div>` : ''}
 
+      <!-- Jornadas ocultas desde diciembre de 2026: no se usaban. Sacar "hidden" para volver -->
+      <div class="hidden" data-jornadas>
       <div class="dim" style="font-size:.78rem;margin-top:var(--sp-3)">Días que vino</div>
       <div class="days" style="margin-top:var(--sp-1)">
         ${fechas.map((fecha, i) => {
@@ -826,6 +832,7 @@ function tarjeta(f, fechas) {
             `).join('')}
           </div>
         </div>` : ''}
+      </div>
 
       ${esAdmin() ? `
         <button class="btn btn--ghost btn--block" data-editar="${f.trabajadora.id}"

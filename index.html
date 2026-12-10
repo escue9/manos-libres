@@ -33,18 +33,14 @@
 
 <!-- Cada vista se renderiza desde su módulo en js/modules/ -->
 <main id="app">
-  <section class="view active" id="view-produccion"   data-module="produccion"></section>
-  <section class="view"        id="view-pedidos"      data-module="pedidos"></section>
-  <section class="view"        id="view-clientes"     data-module="pedidos"></section>
-  <section class="view"        id="view-trabajadoras" data-module="trabajadoras"></section>
-  <section class="view"        id="view-caja"         data-module="caja"></section>
+  <section class="view active" id="view-produccion" data-module="produccion"></section>
+  <section class="view"        id="view-compras"    data-module="produccion"></section>
+  <section class="view"        id="view-caja"       data-module="seccion-caja"></section>
 </main>
 
 <nav class="nav" id="nav">
-  <button data-tab="produccion"   class="active"><span class="dot"></span>Producción</button>
-  <button data-tab="pedidos"><span class="dot"></span>Pedidos</button>
-  <button data-tab="clientes"><span class="dot"></span>Clientes</button>
-  <button data-tab="trabajadoras"><span class="dot"></span>Equipo</button>
+  <button data-tab="produccion" class="active"><span class="dot"></span>Producción</button>
+  <button data-tab="compras"><span class="dot"></span>Compras</button>
   <button data-tab="caja"><span class="dot"></span>Caja</button>
 </nav>
 

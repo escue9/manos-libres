@@ -265,6 +265,15 @@ export async function listaDeCompras() {
       disponible: r.disponible,
       costo: r.falta * (r.insumo.costo_unitario || 0),
     })),
+    // Todo lo que llevan esos productos, sin descontar el stock de insumos: es
+    // lo que se muestra en pantalla desde que el stock no se cuadra a mano
+    necesario: reqs.filter((r) => r.requerido > 1e-9).map((r) => ({
+      insumo: r.insumo,
+      comprar: r.requerido,
+      requerido: r.requerido,
+      disponible: r.disponible,
+      costo: r.requerido * (r.insumo.costo_unitario || 0),
+    })),
     productos: faltan.map((d) => ({ producto: d.producto, falta: d.falta })),
     sinReceta: faltan.filter((d) => !conReceta.has(d.producto_id)).map((d) => d.producto),
   };
@@ -471,6 +480,11 @@ export async function cerrarOrden(ordenId, cantidadesReales = {}, { motivoAjuste
     l.pagoUnitario = l.producto.pago_produccion;
     if (l.cantidad > 0 && l.pagoUnitario == null) sinPago.push(l.producto.nombre);
     l.snapshot = base + (l.pagoUnitario || 0);
+  }
+  const sinIngredientes = lineas.filter((l) => calc.pagoPendiente(l.producto)).map((l) => l.producto.nombre);
+  if (sinIngredientes.length) {
+    await soltar();
+    throw new Error(`Falta anotar cuánto salieron los ingredientes de ${sinIngredientes.join(', ')} (Caja → Pagos)`);
   }
   if (sinCosto.length) {
     await soltar();
@@ -1638,31 +1652,31 @@ export async function cargarSemana(semana, { soloValidar = false } = {}) {
 /* ================================================================== */
 
 /**
- * Los cuatro segmentos. Recetas es plata: la trabajadora no la ve (regla 8).
- * Stock y Producción sí, porque cuenta lo que hay y cocina. Compras también:
- * sale a comprar con el ticket en la mano, y ve solo lo que compró ella.
+ * Los segmentos de Producción. Recetas es plata: la trabajadora no la ve
+ * (regla 8). Compras tiene su propia rama (renderCompras).
+ *
+ * Stock está oculto desde diciembre de 2026: nadie lo cuadraba. Los
+ * movimientos se siguen registrando; para volver a verlo, sacar `oculta`.
  */
 const SUBVISTAS = [
-  { id: 'stock',      etiqueta: 'Stock' },
-  { id: 'compras',    etiqueta: 'Compras',    permiso: 'cargarCompras' },
-  { id: 'recetas',    etiqueta: 'Recetas',    permiso: 'gestionarInsumos' },
-  { id: 'produccion', etiqueta: 'Producción' },
+  { id: 'cocinar',    etiqueta: 'Cocinar' },
+  { id: 'armar',      etiqueta: 'Armar pedidos' },
+  { id: 'produccion', etiqueta: 'Lo hecho' },
+  { id: 'recetas',    etiqueta: 'Recetas', permiso: 'gestionarInsumos' },
+  { id: 'stock',      etiqueta: 'Stock',   oculta: true },
 ];
 
 /** Se recuerda entre renders: volver de un modal no te saca de la pestaña. */
-let subvista = 'stock';
+let subvista = 'cocinar';
 
-/** Para llegar a Compras desde otro módulo: el aviso de un pedido sin stock. */
-export function mostrarCompras() {
-  subvista = 'compras';
-}
+const MOTIVO_SIN_CONTROL = 'Ajuste automático al cerrar la orden';
 
 const verCostos = () => auth.puede('verCostos');
 const gestiona = () => auth.puede('gestionarInsumos');
 const compra = () => auth.puede('cargarCompras');
 
 export async function render(vista) {
-  const visibles = SUBVISTAS.filter((s) => !s.permiso || auth.puede(s.permiso));
+  const visibles = SUBVISTAS.filter((s) => !s.oculta && (!s.permiso || auth.puede(s.permiso)));
   // Si cambió la sesión, la pestaña recordada puede no corresponderle al rol nuevo
   if (!visibles.some((s) => s.id === subvista)) subvista = visibles[0].id;
 
@@ -1688,10 +1702,24 @@ export async function render(vista) {
 }
 
 async function pintarSub(cont) {
-  if (subvista === 'compras') return pantallaCompras(cont);
   if (subvista === 'recetas') return pantallaRecetas(cont);
   if (subvista === 'produccion') return pantallaOrdenes(cont);
-  return pantallaStock(cont);
+  if (subvista === 'stock') return pantallaStock(cont);
+
+  // Import dinámico: cocina.js usa pedidos.js, que a su vez usa este módulo
+  const cocina = await import('./cocina.js');
+  if (subvista === 'armar') return cocina.pantallaArmar(cont);
+  return cocina.pantallaCocinar(cont, { anotar: modalNuevaOrden });
+}
+
+/** La rama Compras. */
+export async function renderCompras(vista) {
+  vista.innerHTML = `
+    <div class="between" style="margin-bottom:var(--sp-4)">
+      <h1 style="margin:0">Compras</h1>
+    </div>
+    <div id="sub"></div>`;
+  await pantallaCompras(vista.querySelector('#sub'));
 }
 
 /**
@@ -2021,7 +2049,8 @@ async function pantallaCompras(cont) {
  */
 export async function montarListaCompras(caja, { plegada = false } = {}) {
   if (!caja || !compra()) return;
-  const lista = await listaDeCompras();
+  const base = await listaDeCompras();
+  const lista = { ...base, items: base.necesario || [] };
   caja.innerHTML = bloqueListaCompras(lista, plegada);
 
   caja.querySelectorAll('[data-comprar]').forEach((el) => el.addEventListener('click', () => {
@@ -2061,14 +2090,12 @@ function bloqueListaCompras(lista, plegada) {
           <button class="fila" data-comprar="${i.insumo.id}">
             <div class="fila__main">
               <div class="fila__titulo">${ui.esc(i.insumo.nombre)}</div>
-              <div class="fila__meta">hay ${ui.cantidad(i.disponible, i.insumo.unidad_medida)}
-                · hacen falta ${ui.cantidad(i.requerido, i.insumo.unidad_medida)}</div>
             </div>
             <div class="fila__lado"><b class="num">${ui.cantidad(i.comprar, i.insumo.unidad_medida)}</b></div>
           </button>`).join('')}
         </div>
         <button class="btn btn--block lista-compras__compartir" data-compartir>Mandar por WhatsApp</button>`
-      : '<p class="faint" style="margin:0">Con el stock de insumos alcanza: no hay que comprar nada.</p>'}
+      : ''}
 
       ${lista.sinReceta.length ? `
         <div class="alerta alerta--warn lista-compras__aviso">
@@ -2166,7 +2193,6 @@ function hojaCompra({ insumoId = null, cantidad = null } = {}) {
             <div style="min-width:0">
               <div class="dim" style="font-size:.78rem">${nuevo ? 'Insumo nuevo' : 'Insumo'}</div>
               <b>${ui.esc(sel?.nombre || nuevo)}</b>
-              ${sel ? `<span class="faint num"> · hay ${ui.cantidad(sel.stock_actual || 0, sel.unidad_medida)}</span>` : ''}
             </div>
             ${insumoId ? '' : '<button class="btn btn--ghost" id="hc-cambiar">Cambiar</button>'}
           </div>`;
@@ -2691,12 +2717,13 @@ async function pantallaOrdenes(cont) {
 }
 
 async function modalNuevaOrden() {
-  const productos = state.productos.filter((p) => p.activo);
-
   // Todo arranca en cero: la cantidad la decide quien cocina. Lo que piden los
   // pedidos abiertos se muestra al lado como referencia, pero no se precarga —
   // una orden con empanadas que nadie eligió se crea sin querer.
   const demanda = new Map((await demandaPendiente()).map((d) => [d.producto_id, d]));
+  // Una venta excepcional aparece solo mientras haya que cocinarla
+  const productos = state.productos.filter((p) => p.activo
+    || (calc.esExcepcional(p) && demanda.get(p.id)?.falta > 0));
 
   ui.abrirModal(`
     <h3>Nueva orden</h3>
@@ -2760,7 +2787,6 @@ async function modalOrden(ordenId) {
   const reqs = cerrada ? [] : await requerimientos(
     items.map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad_planificada })),
   );
-  const hayFaltante = reqs.some((r) => r.falta > 0);
   const e = ESTADO_ORDEN[orden.estado] || ESTADO_ORDEN.planificada;
 
   // Quién trabajó ese día solo lo ve quien ve al equipo completo (regla 8):
@@ -2797,21 +2823,20 @@ async function modalOrden(ordenId) {
         <div class="bloque__titulo">Insumos que hacen falta</div>
         ${reqs.length ? `
           <table class="table">
-            <thead><tr><th>Insumo</th><th class="right">Hace falta</th><th class="right">Hay</th></tr></thead>
+            <thead><tr><th>Insumo</th><th class="right">Hace falta</th></tr></thead>
             <tbody>
               ${reqs.map((r) => `
-                <tr class="${r.falta > 0 ? 'fila--falta' : ''}">
+                <tr>
                   <td>${ui.esc(r.insumo.nombre)}</td>
                   <td class="num right">${ui.cantidad(r.requerido, r.insumo.unidad_medida)}</td>
-                  <td class="num right">${ui.cantidad(r.disponible, r.insumo.unidad_medida)}</td>
                 </tr>`).join('')}
             </tbody>
           </table>
-          ${hayFaltante ? '<div class="alerta alerta--danger">Falta insumo para lo planificado. Comprá o ajustá el stock antes de cerrar.</div>' : ''}
         ` : '<p class="faint" style="margin:0">Ninguno de estos productos tiene receta cargada.</p>'}
       </div>
 
-      ${bloqueEquipo(orden, asignadas)}
+      <!-- Jornadas ocultas desde diciembre de 2026 -->
+      <div class="hidden">${bloqueEquipo(orden, asignadas)}</div>
 
       <div class="stack" style="margin-top:var(--sp-5)">
         <button class="btn btn--primary btn--block" data-accent="produccion" id="o-cerrar">Cerrar orden</button>
@@ -2841,7 +2866,7 @@ async function modalOrden(ordenId) {
       }
     });
 
-    root.querySelector('#o-cerrar')?.addEventListener('click', () => modalCerrarOrden(ordenId, items, reqs, { asignadas }));
+    root.querySelector('#o-cerrar')?.addEventListener('click', () => modalCerrarOrden(ordenId, items, { asignadas }));
 
     root.querySelector('#o-cancelar')?.addEventListener('click', async () => {
       ui.cerrarModal();
@@ -2863,9 +2888,8 @@ async function modalOrden(ordenId) {
  * @param {Object} previo  { reales, productoras, asignadas } para volver a
  *                         abrir sin perder lo cargado
  */
-function modalCerrarOrden(ordenId, items, reqs, previo = {}) {
+function modalCerrarOrden(ordenId, items, previo = {}) {
   const { reales: valores = null, productoras: repPrevio = null, asignadas = new Set() } = previo;
-  const faltantesPrevios = reqs.filter((r) => r.falta > 0);
   const valorDe = (i) => (valores?.[i.id] != null ? valores[i.id] : i.cantidad_planificada);
   const admin = auth.puede('liquidar');
   const equipo = state.trabajadoras;
@@ -2930,16 +2954,6 @@ function modalCerrarOrden(ordenId, items, reqs, previo = {}) {
 
       ${admin ? '' : `<p class="faint" style="margin:0">Se carga a tu nombre y queda a confirmar por la administración.</p>`}
 
-      ${faltantesPrevios.length ? `
-        <div class="alerta alerta--danger">
-          No alcanza el stock de ${faltantesPrevios.map((f) => ui.esc(f.insumo.nombre)).join(', ')}.
-          Para cerrar igual hay que ajustar el stock y decir por qué.
-        </div>
-        <div class="field">
-          <label for="cz-motivo">Motivo del ajuste</label>
-          <input class="input" id="cz-motivo" placeholder="Se había cargado mal, se usó de otra cocina…">
-        </div>` : ''}
-
       <button class="btn btn--primary btn--block" data-accent="produccion" id="cz-guardar">Cerrar orden</button>
     </div>
   `, (root) => {
@@ -2996,7 +3010,8 @@ function modalCerrarOrden(ordenId, items, reqs, previo = {}) {
         if (root.querySelector('[data-paga]')) await state.cargar();
 
         const r = await cerrarOrden(ordenId, reales, {
-          motivoAjuste: root.querySelector('#cz-motivo')?.value || null,
+          // El stock de insumos no se cuadra a mano: si no alcanza, se ajusta solo
+          motivoAjuste: MOTIVO_SIN_CONTROL,
           productoras: admin ? productoras : null,
         });
         ui.cerrarModal();
@@ -3005,14 +3020,6 @@ function modalCerrarOrden(ordenId, items, reqs, previo = {}) {
           ? `Orden cerrada · insumos ${ui.money(r.costoInsumos)} · paga ${ui.money(r.costoManoObra)}`
           : 'Orden cerrada · tu producción queda a confirmar');
       } catch (e) {
-        // Si salió MÁS de lo planificado aparecen faltantes que la tabla de
-        // arriba no mostraba, y el campo de motivo no se había renderizado:
-        // sin esto quedaba un callejón sin salida y había que mentir el número
-        if (e.faltantes?.length && !root.querySelector('#cz-motivo')) {
-          ui.toast('Salió más de lo planificado: falta insumo', true);
-          return modalCerrarOrden(ordenId, items, e.faltantes.map((f) => ({ ...f, falta: 1 })),
-            { reales, productoras, asignadas });
-        }
         ui.toast(e.message || 'No se pudo cerrar', true);
       }
     });

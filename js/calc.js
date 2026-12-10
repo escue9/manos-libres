@@ -173,6 +173,31 @@ export function costoEfectivo(producto) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Ventas excepcionales                                               */
+/* ------------------------------------------------------------------ */
+
+/** Lo que se vende una vez y no tiene receta (modules/excepcional.js). */
+export const CATEGORIA_EXCEPCIONAL = 'Excepcional';
+
+export const esExcepcional = (p) => p?.categoria === CATEGORIA_EXCEPCIONAL && p.activo === false;
+
+/** Todavía no se anotó cuánto salieron los ingredientes. */
+export const pagoPendiente = (p) => esExcepcional(p) && p.pago_produccion == null;
+
+/**
+ * Lo que se paga por unidad, con el mismo reparto que cualquier producto.
+ * Sin el costo no hay ganancia que repartir: queda en null, que no es cero.
+ */
+export function pagosExcepcional(precio, costo) {
+  if (costo == null) return { pago_produccion: null, pago_venta: null };
+  const bruta = Math.max(0, precio - costo);
+  return {
+    pago_produccion: Math.round(bruta * REPARTO.produccion),
+    pago_venta: Math.round(bruta * REPARTO.venta),
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /*  Márgenes                                                           */
 /* ------------------------------------------------------------------ */
 

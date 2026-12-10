@@ -31,6 +31,7 @@ import * as calc from '../calc.js';
 import * as nube from '../nube.js';
 import * as sesion from '../sesion.js';
 import * as canalWeb from './canal-web.js';
+import { modalOtraCosa } from './excepcional.js';
 
 /** Tolerancia de centavo para comparar plata. Misma razón que en calc.js. */
 const EPS = 1e-6;
@@ -721,6 +722,9 @@ async function quienVende() {
 
 /** Cuánto le toca a quien vende estas líneas, con el pago por unidad de hoy. */
 function pagoVentaDeLineas(lineas) {
+  // Con una venta excepcional sin costo todavía no se sabe cuánto es: null se
+  // puede completar después, un cero quedaría congelado
+  if (lineas.some((l) => calc.pagoPendiente(l.producto))) return null;
   return lineas.reduce((a, l) => a + (l.cantidad || 0) * (l.producto?.pago_venta || 0), 0);
 }
 
@@ -733,6 +737,20 @@ async function pagoVentaDePedido(pedidoId) {
   return pagoVentaDeLineas(items.map((i) => ({
     cantidad: i.cantidad, producto: productos.find((p) => p.id === i.producto_id),
   })));
+}
+
+/**
+ * Congela el pago por venta de un pedido que lo tenía sin definir, y genera lo
+ * que corresponda. Si ya lo tenía, no lo toca.
+ */
+export async function recalcularPagoVenta(pedidoId) {
+  const pedido = await db.from('pedido').select().eq('id', pedidoId).single();
+  if (!pedido || pedido.estado !== 'entregado') return [];
+  if (pedido.pago_venta_total == null) {
+    await db.from('pedido')
+      .update({ pago_venta_total: await pagoVentaDePedido(pedidoId) }).eq('id', pedidoId);
+  }
+  return generarPagosVenta(pedidoId);
 }
 
 /**
@@ -2108,7 +2126,12 @@ function bloqueMargen(items, pedido) {
 function modalNuevoPedido(detalle = null, vista = null, borrador = null) {
   const edita = !!detalle?.pedido?.id;
   const pedido = detalle?.pedido || null;
-  const productos = state.productos.filter((p) => p.activo);
+  // Más las excepcionales que ya están en este pedido
+  const enPedido = new Set([
+    ...(borrador?.cantidades?.keys() || []),
+    ...(detalle?.items || []).map((i) => i.producto_id),
+  ]);
+  const productos = state.productos.filter((p) => p.activo || enPedido.has(p.id));
 
   if (!productos.length) {
     return ui.abrirModal(`
@@ -2175,6 +2198,7 @@ function modalNuevoPedido(detalle = null, vista = null, borrador = null) {
         <input class="input" id="p-buscar" placeholder="Filtrar productos" autocomplete="off"
                style="margin:var(--sp-2) 0">
         <div class="stack" id="p-productos"></div>
+        <button class="btn btn--ghost btn--block" id="p-otra" style="margin-top:var(--sp-2)">+ Otra cosa</button>
       </div>
 
       <div class="row">
@@ -2292,6 +2316,14 @@ function modalNuevoPedido(detalle = null, vista = null, borrador = null) {
       if (!chip) return;
       clienteId = chip.dataset.cli || null;
       pintarClientes();
+    });
+
+    root.querySelector('#p-otra').addEventListener('click', () => {
+      const enCurso = guardarBorrador();
+      modalOtraCosa((producto, cantidad) => {
+        if (producto) enCurso.cantidades.set(producto.id, cantidad);
+        modalNuevoPedido(detalle, vista, enCurso);
+      });
     });
 
     root.querySelector('#p-buscar').addEventListener('input', (e) => {
@@ -2540,8 +2572,7 @@ async function avisoCompras() {
   `, (root) => {
     root.querySelector('#ac-lista').addEventListener('click', () => {
       ui.cerrarModal();
-      prod.mostrarCompras();
-      document.querySelector('#nav button[data-tab="produccion"]')?.click();
+      document.querySelector('#nav button[data-tab="compras"]')?.click();
     });
   });
 }
@@ -2695,6 +2726,8 @@ async function pantallaVenta(cont) {
         <div class="categoria-titulo">${ui.esc(cat)}</div>
         <div class="productos-grid">${items.map(tarjeta).join('')}</div>
       `).join('')}
+
+      <button class="btn btn--block" id="venta-otra" style="margin-top:var(--sp-3)">+ Otra cosa</button>
 
       <div class="venta-barra" id="barra">
         <div class="venta-barra__top">
@@ -2899,6 +2932,16 @@ function cablear(root) {
     const dy = e.touches[0].clientY - desde.y;
     if (Math.hypot(dx, dy) > 12) cancelar();
   }, { passive: true });
+
+  root.querySelector('#venta-otra').addEventListener('click', () => {
+    modalOtraCosa((producto, cantidad) => {
+      ui.cerrarModal();
+      if (!producto) return;
+      const boton = root.querySelector('#venta-otra');
+      boton.insertAdjacentHTML('beforebegin', `<div class="productos-grid">${tarjeta(producto)}</div>`);
+      sumar(producto.id, cantidad);
+    });
+  });
 
   btnCobrar.addEventListener('click', () => {
     if (!unidades()) return;

@@ -12,17 +12,13 @@ import * as sync from './sync.js';
 import { vigilarActualizaciones } from './actualizacion.js';
 
 import * as produccion   from './modules/produccion.js';
-import * as pedidos      from './modules/pedidos.js';
-import * as trabajadoras from './modules/trabajadoras.js';
-import * as caja         from './modules/caja.js';
+import * as seccionCaja  from './modules/seccion-caja.js';
 
-/** Cada tab sabe qué módulo lo renderiza. */
+/** Las tres ramas. Cada una dice quién la ve y quién la pinta. */
 const TABS = {
-  produccion:   { render: produccion.render },
-  pedidos:      { render: pedidos.render },
-  clientes:     { render: pedidos.renderClientes },
-  trabajadoras: { render: trabajadoras.render },
-  caja:         { render: caja.render },
+  produccion: { render: produccion.render,        visible: () => auth.puedeVer('produccion') },
+  compras:    { render: produccion.renderCompras, visible: () => auth.puedeVer('produccion') && auth.puede('cargarCompras') },
+  caja:       { render: seccionCaja.render,       visible: seccionCaja.visible },
 };
 
 /* ------------------------------------------------------------------ */
@@ -34,7 +30,7 @@ function aplicarPermisosAlNav() {
   const nav = document.getElementById('nav');
   let visibles = 0;
   nav.querySelectorAll('button[data-tab]').forEach((b) => {
-    const ok = auth.puedeVer(b.dataset.tab);
+    const ok = TABS[b.dataset.tab].visible();
     b.classList.toggle('hidden', !ok);
     if (ok) visibles++;
   });
@@ -42,7 +38,7 @@ function aplicarPermisosAlNav() {
 }
 
 async function irA(tab) {
-  if (!auth.puedeVer(tab)) return ui.toast('No tenés acceso a esta sección', true);
+  if (!TABS[tab]?.visible()) return ui.toast('No tenés acceso a esta sección', true);
 
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   document.querySelectorAll('#nav button').forEach((b) =>
