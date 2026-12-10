@@ -459,7 +459,7 @@ export async function revisarPedidoWeb(pedidoWeb) {
  * se le dijo. Solo los productos que se agregan hoy se costean hoy.
  */
 export async function actualizarPedido(pedidoId, {
-  canal, modoEntrega, direccionEntrega, fechaEntrega, notas, descuento, items,
+  clienteId, canal, modoEntrega, direccionEntrega, fechaEntrega, notas, descuento, items,
 } = {}) {
   auth.exigir('cargarPedidos');
 
@@ -524,6 +524,8 @@ export async function actualizarPedido(pedidoId, {
   }
 
   const patch = { total, descuento: desc, estado_pago: calc.estadoPago(total, cobrado) };
+  // null es «Sin nombre»; sin pasar nada, el cliente queda como estaba
+  if (clienteId !== undefined) patch.cliente_id = clienteId;
   if (fechaEntrega != null) patch.fecha_entrega = fechaEntrega;
   if (notas != null) patch.notas = String(notas).trim();
   if (canal != null && CANALES.some((c) => c.id === canal)) patch.canal = canal;
@@ -2366,7 +2368,7 @@ function modalNuevoPedido(detalle = null, vista = null, borrador = null) {
 
       try {
         if (edita) {
-          await actualizarPedido(pedido.id, datos);
+          await actualizarPedido(pedido.id, { ...datos, clienteId });
           ui.cerrarModal();
           await refrescar();
           ui.toast('Pedido actualizado');

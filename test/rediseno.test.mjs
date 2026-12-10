@@ -118,6 +118,18 @@ t('y en la lista de pedidos también',
   texto.indexOf('Para pasado mañana') > -1
   && texto.indexOf('Para pasado mañana') < texto.indexOf('Para la semana que viene'));
 
+console.log('\n── cambiar el nombre de un pedido');
+
+const nuevo = await ped.crearPedido({ cliente: { nombre: 'Mal anotado' }, items: [{ producto_id: uno.id, cantidad: 1 }] });
+const otro = await ped.guardarCliente({ nombre: 'El que era' });
+const leerPedido = () => db.from('pedido').select().eq('id', nuevo.pedido.id).single();
+await ped.actualizarPedido(nuevo.pedido.id, { clienteId: otro.id });
+t('se puede pasar a otro cliente', (await leerPedido()).cliente_id === otro.id);
+await ped.actualizarPedido(nuevo.pedido.id, { notas: 'sin tocar el nombre' });
+t('editar otra cosa no lo cambia', (await leerPedido()).cliente_id === otro.id);
+await ped.actualizarPedido(nuevo.pedido.id, { clienteId: null });
+t('y se puede dejar sin nombre', (await leerPedido()).cliente_id === null);
+
 console.log('\n── las ramas, por rol');
 
 await state.cargar();
