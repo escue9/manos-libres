@@ -2487,7 +2487,8 @@ function editorReceta(productoId, recetaOriginal) {
   }));
   let rinde = p.rinde_por_lote || 1;
 
-  if (!state.insumos.length) {
+  // Quien puede editar crea el primero desde acá mismo
+  if (soloLectura && !state.insumos.length) {
     return ui.abrirModal(`
       <h3>${ui.esc(p.nombre)}</h3>
       <p class="dim">Todavía no hay insumos cargados. Registrá una compra en la
@@ -2525,7 +2526,27 @@ function editorReceta(productoId, recetaOriginal) {
     </div>
 
     <div id="r-lineas" class="stack"></div>
-    ${soloLectura ? '' : '<button class="btn btn--block" id="r-agregar" style="margin-top:var(--sp-3)">+ Agregar insumo</button>'}
+    ${soloLectura ? '' : `
+      <button class="btn btn--block" id="r-agregar" style="margin-top:var(--sp-3)">+ Agregar insumo</button>
+      <button class="btn btn--ghost btn--block" id="r-nuevo" style="margin-top:var(--sp-2)">+ Crear insumo nuevo</button>
+      <div class="stack hidden" id="r-alta" style="margin-top:var(--sp-3)">
+        <div class="field">
+          <label for="r-alta-nombre">Nombre del insumo nuevo</label>
+          <input class="input" id="r-alta-nombre" placeholder="Harina 000" autocomplete="off">
+        </div>
+        <div class="row">
+          <div class="field grow">
+            <label for="r-alta-cat">Categoría</label>
+            <select class="input" id="r-alta-cat">${CATEGORIAS_INSUMO.map((c) => `<option>${c}</option>`).join('')}</select>
+          </div>
+          <div class="field grow">
+            <label for="r-alta-um">Se mide en</label>
+            <select class="input" id="r-alta-um">${calc.UNIDADES.map((u) => `<option>${u}</option>`).join('')}</select>
+          </div>
+        </div>
+        <button class="btn btn--block" id="r-alta-crear">Crear y sumar a la receta</button>
+        <span class="faint">El costo aparece cuando cargues su primera compra.</span>
+      </div>`}
 
     <div class="calculo" id="r-costo" style="margin-top:var(--sp-4)"></div>
 
@@ -2630,8 +2651,33 @@ function editorReceta(productoId, recetaOriginal) {
       pintarCosto();
     });
 
+    const alta = root.querySelector('#r-alta');
+    const nombreNuevo = root.querySelector('#r-alta-nombre');
+    const abrirAlta = () => { alta.classList.remove('hidden'); nombreNuevo.focus(); };
+    root.querySelector('#r-nuevo')?.addEventListener('click', abrirAlta);
+
+    // El alta va adentro de la receta: abrir otro modal perdería lo cargado
+    alGuardar(root.querySelector('#r-alta-crear'), async () => {
+      try {
+        const creado = await crearInsumo({
+          nombre: nombreNuevo.value,
+          categoria: root.querySelector('#r-alta-cat').value,
+          unidad_medida: root.querySelector('#r-alta-um').value,
+        });
+        await state.cargar();
+        lineas.push({ insumo_id: creado.id, cantidad: 0, unidad_medida: creado.unidad_medida, merma_pct: 0 });
+        nombreNuevo.value = '';
+        alta.classList.add('hidden');
+        pintarLineas();
+        ui.toast('Insumo creado: poné la cantidad');
+      } catch (e) {
+        ui.toast(e.message || 'No se pudo crear el insumo', true);
+      }
+    });
+
     root.querySelector('#r-agregar')?.addEventListener('click', () => {
       const i = state.insumos[0];
+      if (!i) return abrirAlta();
       lineas.push({ insumo_id: i.id, cantidad: 0, unidad_medida: i.unidad_medida, merma_pct: 0 });
       pintarLineas();
     });
