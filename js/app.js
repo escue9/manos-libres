@@ -25,9 +25,15 @@ const TABS = {
 /*  Navegación                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Oculta del nav las tabs que el rol no puede ver y reparte el ancho. */
+/** Administración arranca en la plata; el resto del equipo, en la cocina. */
+const ordenDeRamas = () => (auth.rol === 'admin'
+  ? ['caja', 'produccion', 'compras']
+  : ['produccion', 'compras', 'caja']);
+
+/** Ordena las ramas, oculta las que el rol no puede ver y reparte el ancho. */
 function aplicarPermisosAlNav() {
   const nav = document.getElementById('nav');
+  for (const tab of ordenDeRamas()) nav.appendChild(nav.querySelector(`[data-tab="${tab}"]`));
   let visibles = 0;
   nav.querySelectorAll('button[data-tab]').forEach((b) => {
     const ok = TABS[b.dataset.tab].visible();
@@ -375,7 +381,7 @@ async function arrancarSesion() {
 
   aplicarPermisosAlNav();
   document.getElementById('semana-label').textContent = auth.permisos.etiqueta;
-  await irA(auth.tabInicial);
+  await irA(ordenDeRamas().find((t) => TABS[t].visible()) || auth.tabInicial);
 }
 
 /** Desarrollo: localhost o un .test. Ahí sí van los datos de ejemplo. */

@@ -1383,6 +1383,9 @@ async function pantallaPedidos(cont, vista) {
       : filtroPedidos === 'entregados' ? p.estado === 'entregado'
         : ESTADOS_ABIERTOS.includes(p.estado)
   ));
+  // En lo pendiente manda la urgencia: primero lo atrasado, después lo que se
+  // entrega antes. En el historial, lo último arriba
+  if (agrupado) visibles.sort((a, b) => (a.fecha_entrega || '9999').localeCompare(b.fecha_entrega || '9999'));
 
   cont.innerHTML = `
     ${bloqueAlertas(alertas)}

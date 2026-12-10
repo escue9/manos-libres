@@ -102,6 +102,22 @@ await prod.cerrarOrden(orden.id, {}, { productoras: ana.id });
 t('ahora sí se cierra la producción',
   (await db.from('pago_produccion').select().eq('orden_produccion_id', orden.id))[0]?.total === 6000);
 
+console.log('\n── lo urgente primero');
+
+const dia = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+await ped.crearPedido({ cliente: { nombre: 'Para la semana que viene' }, fechaEntrega: dia(8), items: [{ producto_id: uno.id, cantidad: 1 }] });
+await ped.crearPedido({ cliente: { nombre: 'Para pasado mañana' }, fechaEntrega: dia(2), items: [{ producto_id: uno.id, cantidad: 1 }] });
+await state.cargar();
+const nombres = (await ped.pendientesDeEntrega()).pedidos.map((p) => p.nombreCliente);
+t('en la cocina, la entrega más cercana va antes',
+  nombres.indexOf('Para pasado mañana') < nombres.indexOf('Para la semana que viene'));
+
+await ped.render(vista);
+const texto = vista.textContent;
+t('y en la lista de pedidos también',
+  texto.indexOf('Para pasado mañana') > -1
+  && texto.indexOf('Para pasado mañana') < texto.indexOf('Para la semana que viene'));
+
 console.log('\n── las ramas, por rol');
 
 await state.cargar();
