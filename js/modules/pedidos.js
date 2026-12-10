@@ -1682,9 +1682,13 @@ function bloqueBuzon(buzon) {
     </div>`;
 }
 
-/** Agrupa lo abierto por estado. Solo se pintan los grupos que tienen algo. */
+/**
+ * Agrupa lo abierto por estado. Solo se pintan los grupos que tienen algo.
+ * Lo listo va arriba: es lo que ya se puede entregar.
+ */
 function grupos(pedidos, cantidad) {
-  return ESTADOS_ABIERTOS.map((estado) => {
+  const orden = ['listo', ...ESTADOS_ABIERTOS.filter((e) => e !== 'listo')];
+  return orden.map((estado) => {
     const delGrupo = pedidos.filter((p) => p.estado === estado);
     if (!delGrupo.length) return '';
     return `

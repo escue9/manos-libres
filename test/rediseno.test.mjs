@@ -118,6 +118,14 @@ t('y en la lista de pedidos también',
   texto.indexOf('Para pasado mañana') > -1
   && texto.indexOf('Para pasado mañana') < texto.indexOf('Para la semana que viene'));
 
+const listo = await ped.crearPedido({ cliente: { nombre: 'Ya está listo' }, fechaEntrega: dia(20), items: [{ producto_id: uno.id, cantidad: 1 }] });
+await ped.cambiarEstadoPedido(listo.pedido.id, 'listo');
+await state.cargar();
+await ped.render(vista);
+t('lo listo para entregar va arriba de todo',
+  vista.querySelector('.grupo [data-pedido]')?.dataset.pedido
+  && vista.querySelector('.grupo__titulo').textContent.includes('Listo'));
+
 console.log('\n── cambiar el nombre de un pedido');
 
 const nuevo = await ped.crearPedido({ cliente: { nombre: 'Mal anotado' }, items: [{ producto_id: uno.id, cantidad: 1 }] });
