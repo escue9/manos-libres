@@ -277,5 +277,19 @@ t('suben sin el 400 de claves distintas', !errForma);
 t('en un envío por cada forma de fila', pedidosA('movimiento_stock_insumo', 'POST').length === 2);
 
 /* ================================================================== */
+console.log('\n── una cuenta borrada no traba la cola');
+
+// La ficha guarda el id de una cuenta que ya no existe: si viaja, la clave
+// foránea la rechaza y no sube ni un pedido
+const ficha = (await db.from('trabajadora').select())[0];
+await db.from('trabajadora').update({ auth_user_id: '00000000-0000-0000-0000-000000000000' }).eq('id', ficha.id);
+limpiar();
+await sync.sincronizar({ traer: false });
+const envios = pedidosA('trabajadora', 'POST');
+t('la ficha sube', envios.length === 1);
+t('sin auth_user_id, que lo pone el servidor',
+  envios.every((l) => l.cuerpo.every((f) => !('auth_user_id' in f))));
+
+/* ================================================================== */
 console.log(`\n${ok} pasaron · ${mal} fallaron`);
 process.exit(mal ? 1 : 0);

@@ -102,9 +102,17 @@ const CLAVE_ULTIMO = (tabla) => `sync_ultimo_${tabla}`;
  */
 const LOCALES = ['sync_status'];
 
-const paraServidor = (fila) => {
+/**
+ * Lo que escribe solo el servidor. `auth_user_id` lo ponen los triggers de
+ * 20260805_identidad.sql a partir del mail: si el dispositivo lo devuelve y esa
+ * cuenta ya se borró, la clave foránea rechaza la fila y, como las tablas suben
+ * en orden, no sube nada de lo que viene después. Pasó el 10/12/2026.
+ */
+const DEL_SERVIDOR = { trabajadora: ['auth_user_id'] };
+
+const paraServidor = (fila, tabla) => {
   const limpia = { ...fila };
-  for (const k of LOCALES) delete limpia[k];
+  for (const k of [...LOCALES, ...(DEL_SERVIDOR[tabla] || [])]) delete limpia[k];
   return limpia;
 };
 
@@ -153,7 +161,7 @@ async function empujarTabla(tabla) {
   for (const tanda of enTandas(pendientes)) {
     if (VISTA[tabla]) await empujarConCostoOculto(tabla, tanda);
     else {
-      for (const grupo of porForma(tanda.map(paraServidor))) {
+      for (const grupo of porForma(tanda.map((f) => paraServidor(f, tabla)))) {
         await sesion.pedir(`${tabla}?on_conflict=id`, {
           metodo: 'POST',
           cuerpo: grupo,
@@ -189,11 +197,11 @@ async function empujarConCostoOculto(tabla, tanda) {
   const nuevas = tanda.filter((f) => !ya.has(f.id));
   const existentes = tanda.filter((f) => ya.has(f.id));
 
-  for (const grupo of porForma(nuevas.map(paraServidor))) {
+  for (const grupo of porForma(nuevas.map((f) => paraServidor(f, tabla)))) {
     await sesion.pedir(tabla, { metodo: 'POST', cuerpo: grupo, prefer: 'return=minimal' });
   }
   for (const f of existentes) {
-    const { id, ...resto } = paraServidor(f);
+    const { id, ...resto } = paraServidor(f, tabla);
     await sesion.pedir(`${tabla}?id=eq.${id}`, {
       metodo: 'PATCH', cuerpo: resto, prefer: 'return=minimal',
     });
