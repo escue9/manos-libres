@@ -23,13 +23,16 @@ const SECCIONES = [
 const disponibles = () => SECCIONES.filter((s) => auth.puedeVer(s.permiso));
 
 /** Se recuerda entre renders: volver de un modal no te saca de la sección. */
-let actual = 'ventas';
+let actual = null;
 
 export const visible = () => disponibles().length > 0;
 
 export async function render(vista) {
   const secciones = disponibles();
-  if (!secciones.some((s) => s.id === actual)) actual = secciones[0].id;
+  // Administración entra por las cuentas; el resto, por Ventas, que va primera
+  if (!secciones.some((s) => s.id === actual)) {
+    actual = (auth.rol === 'admin' && secciones.find((s) => s.id === 'cuentas'))?.id || secciones[0].id;
+  }
 
   // Cada sección pinta en un nodo nuevo: sus listeners no se acumulan
   vista.innerHTML = `
